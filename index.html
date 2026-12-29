@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Для тебе 🌸</title>
+<meta name="claude:search" content="An animated rose made of letters blooms, slowly turns and scatters into particles, with falling petals. The viewer taps a button to open it. A romantic digital flower greeting in Ukrainian.">
+<style>
+:root{color-scheme:dark;--bg:#14060c;--glow:#4a1020;--ink:#f6dbe0;--btn:#b51f3d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:18px/1.4 ui-monospace,Menlo,Consolas,monospace}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#title,#end,button{position:fixed;left:50%;transform:translateX(-50%);text-align:center}
+#title{top:calc(24px + env(safe-area-inset-top,0px));white-space:nowrap}
+#end{bottom:22%;width:90%;opacity:0;transition:opacity 1.5s;pointer-events:none}
+button{top:55%;border:0;border-radius:12px;padding:14px 40px;background:var(--btn);color:#fff;font:inherit;cursor:pointer}
+#end.on{opacity:1}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"></div>
+<div id="end">Ти — моя улюблена квітка ❤</div>
+<button id="go">відкрити</button>
+<script>
+// Можна змінити під себе
+const WORD = "кохаю";               // із цих літер складається троянда
+const TITLE = "для тебе:";
+
+const c = document.getElementById('c'), g = c.getContext('2d');
+const go = document.getElementById('go'), end = document.getElementById('end'), title = document.getElementById('title');
+const CELL = 6;
+let W, H, cols, rows, zb, col, dots = [], start = null;
+function size(){
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; c.width = W*d; c.height = H*d; g.setTransform(d,0,0,d,0,0);
+  cols = Math.ceil(W/CELL); rows = Math.ceil(H/CELL);
+  zb = new Float32Array(cols*rows); col = new Array(cols*rows);
+}
+addEventListener('resize', size); size();
+
+// [пелюсток у шарі, довжина]
+const LAYERS = [[3,.34],[4,.44],[5,.56],[5,.69],[6,.83],[7,.96]];
+const ease = x => { x = Math.max(0, Math.min(1, x)); return x*x*(3-2*x); };
+const N = 34;
+
+function rose(t){
+  zb.fill(-1e9); col.fill(null);
+  const bloom = ease((t-.3)/4.5), yaw = t*.22, pitch = .42;
+  const scale = Math.min(W, H*.75)*.54*(.35+.65*ease(t/3));
+  const cy = Math.cos(pitch), sy = Math.sin(pitch);
+  LAYERS.forEach(([k,L], layer) => {
+    for (let i=0;i<k;i++){
+      const phi = 6.2832*i/k + layer*.83 + yaw;
+      const tilt = .1 + bloom*(.12 + layer*.22);
+      const cp = Math.cos(phi), sp = Math.sin(phi);
+      for (let a=0;a<=N;a++) for (let b=0;b<=N;b++){
+        const u = a/N, v = b/N*2-1;
+        const uu = u*(1 - .2*v*v*v*v - .04*(1-Math.min(1,Math.abs(v)*5)));
+        const wid = L*.85*Math.pow(Math.sin(Math.PI*(.06+u*.74)), .7)*(.5+.5*bloom);
+        const lat = v*wid*.8;
+        const r = Math.sin(tilt)*uu*L + .16*L*bloom*uu*uu*uu - .12*v*v*L*(1-bloom);
+        const z = Math.cos(tilt)*uu*L*.8 + .16*v*v*L*u - .1*layer*bloom*u;
+        const x = cp*r - sp*lat, y = sp*r + cp*lat;
+        const X = x*scale, Y = (y*cy - z*sy)*scale, depth = y*sy + z*cy;
+        const gx = (W/2+X)/CELL|0, gy = (H*.44+Y)/CELL|0;
+        const edge = u>.9 || Math.abs(v)>.91;
+        const light = 24 + 24*u + 9*(-cp*.6 - sp*.8) + (edge?22:0) - (u<.25?10:0) + 4*Math.sin(v*7)*u;
+        for (let ox=0;ox<2;ox++){
+          const q = gy*cols + gx + ox;
+          if (gx+ox>=0 && gx+ox<cols && gy>=0 && gy<rows && depth>zb[q]){
+            zb[q] = depth;
+            col[q] = `hsl(${348+(edge?4:0)} ${edge?70:76}% ${Math.max(12,Math.min(80,light))|0}%)`;
+          }
+        }
+      }
+    }
+  });
+}
+
+const petals = Array.from({length:26}, () => ({x:Math.random(), y:Math.random(), s:2+Math.random()*4, v:.02+Math.random()*.04, p:Math.random()*7}));
+
+function frame(now){
+  const t = start === null ? 0 : (now-start)/1000;
+  const bg = g.createRadialGradient(W/2,H*.44,0,W/2,H*.44,Math.max(W,H)*.7);
+  bg.addColorStop(0,'#4a1020'); bg.addColorStop(1,'#14060c');
+  g.fillStyle = bg; g.fillRect(0,0,W,H);
+  g.fillStyle = 'rgba(214,70,100,.55)';
+  for (const p of petals){
+    const y = ((p.y + now/1000*p.v) % 1)*H, x = p.x*W + Math.sin(now/900+p.p)*24;
+    g.beginPath(); g.ellipse(x,y,p.s,p.s*.6,p.p+now/1000,0,7); g.fill();
+  }
+  g.font = `bold ${CELL+2}px monospace`; g.textBaseline = 'top';
+  if (start !== null){
+    title.textContent = TITLE.slice(0, t*7|0) + (t*2%2<1 ? '|' : ' ');
+    if (t < 11){
+      dots = [];
+      rose(t);
+      for (let q=0;q<col.length;q++) if (col[q]){
+        const x = q%cols, y = q/cols|0;
+        g.fillStyle = col[q];
+        g.globalAlpha = .45; g.fillRect(x*CELL, y*CELL, CELL, CELL);
+        g.globalAlpha = 1; g.fillText(WORD[(x + y*2) % WORD.length], x*CELL, y*CELL);
+      }
+    } else {
+      if (!dots.length) for (let q=0;q<col.length;q++) if (col[q])
+        dots.push({x:q%cols*CELL, y:(q/cols|0)*CELL, c:col[q], vx:(Math.random()-.3)*35, vy:(Math.random()-.7)*35, ch:WORD[q%WORD.length]});
+      const k = t-11;
+      g.globalAlpha = Math.max(0, 1-k/3.5);
+      for (const d of dots){ g.fillStyle = d.c; g.fillText(d.ch, d.x + d.vx*k*(1+k*.5), d.y + d.vy*k*(1+k*.5)); }
+      g.globalAlpha = 1;
+      if (k > 2.5){ end.classList.add('on'); go.textContent = 'ще раз'; go.hidden = false; }
+    }
+  }
+  requestAnimationFrame(frame);
+}
+go.onclick = () => { start = performance.now(); go.hidden = true; end.classList.remove('on'); dots = []; };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
